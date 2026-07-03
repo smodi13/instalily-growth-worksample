@@ -206,7 +206,7 @@ export default function Home() {
         <div className="analystCopy">
           <p className="eyebrow">AI analyst module</p>
           <h2>Run a focused account review without exposing the key in the browser.</h2>
-          <p>The browser sends account facts to a Next.js server route. The route calls the OpenAI API from the server, so the key stays in Vercel environment variables.</p>
+          <p>The browser sends account facts to a Next.js server route. The route calls the NVIDIA API from the server, so the key stays in Vercel environment variables.</p>
         </div>
         <div className="analystPanel">
           <label htmlFor="facts">Account facts</label>
