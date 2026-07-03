@@ -1,63 +1,96 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-const systemPrompt = `You are a careful Growth and Business Analyst reviewing an industrial distribution account. Be specific and practical. Avoid hype. Focus on workflow pain, measurable pilot scope, data readiness, success metrics, risk, and expansion path.`;
+export const runtime = "nodejs";
 
-export async function POST(request: Request) {
+type AnalyzeRequest = {
+  prompt?: string;
+};
+
+function fallbackResponse(prompt: string) {
+  return [
+    "Growth readout:",
+    "The strongest first surface is RFQ quote preparation because it is frequent, measurable, and close to revenue.",
+    "",
+    "Recommended next step:",
+    "Run a narrow pilot around one queue, one branch, and one product family. Track quote turnaround, win rate, rep time saved, backlog over 24 hours, and price acceptance.",
+    "",
+    "Risk to flag early:",
+    "Do not expand scope until the required catalog, pricing, customer history, and order data sources are confirmed."
+  ].join("\n");
+}
+
+export async function POST(req: NextRequest) {
   try {
-    const body = await request.json();
-    const accountFacts = String(body.accountFacts || "").slice(0, 4000);
+    const body = (await req.json()) as AnalyzeRequest;
+    const prompt = body.prompt || "";
 
-    if (!accountFacts.trim()) {
-      return NextResponse.json({ error: "Please enter account facts before running the analysis." }, { status: 400 });
+    if (!prompt.trim()) {
+      return NextResponse.json(
+        { result: "Enter a customer situation or pilot question first." },
+        { status: 200 }
+      );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.NVIDIA_API_KEY;
+    const model = process.env.NVIDIA_MODEL || "z-ai/glm-5.2";
+
     if (!apiKey) {
-      return NextResponse.json({ error: "Missing OPENAI_API_KEY on the server." }, { status: 500 });
+      return NextResponse.json(
+        { result: fallbackResponse(prompt) },
+        { status: 200 }
+      );
     }
 
-    const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
-
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
         model,
-        input: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `Review these account facts and return a concise growth analysis with five sections: 1) best first use case, 2) why it fits, 3) data needed, 4) pilot success metrics, 5) risks and next steps. Account facts:
-
-${accountFacts}` }
-        ]
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a professional Growth and Business Analyst at InstaLILY. Give concise, practical, client-ready analysis. Avoid hype, buzzwords, and em dashes. Focus on use case scope, pilot success metrics, customer workflow, risk, and next action."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ],
+        temperature: 0.3,
+        max_tokens: 500
       })
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      return NextResponse.json({ error: `OpenAI request failed: ${errorText}` }, { status: response.status });
+      return NextResponse.json(
+        {
+          result:
+            fallbackResponse(prompt) +
+            "\n\nAPI note: NVIDIA returned an error, so this fallback response is shown. Check the Vercel environment variables and model name."
+        },
+        { status: 200 }
+      );
     }
 
     const data = await response.json();
-    const text = data.output_text || extractText(data) || "No text returned.";
-    return NextResponse.json({ text });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
+    const result =
+      data?.choices?.[0]?.message?.content ||
+      data?.choices?.[0]?.text ||
+      fallbackResponse(prompt);
 
-function extractText(data: any): string {
-  try {
-    const blocks = data.output || [];
-    return blocks
-      .flatMap((item: any) => item.content || [])
-      .map((part: any) => part.text || "")
-      .filter(Boolean)
-      .join("\n");
+    return NextResponse.json({ result }, { status: 200 });
   } catch {
-    return "";
+    return NextResponse.json(
+      {
+        result:
+          "The analysis module could not complete the request. Check the API key, model name, and Vercel environment variables."
+      },
+      { status: 200 }
+    );
   }
 }
